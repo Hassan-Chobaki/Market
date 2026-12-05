@@ -78,10 +78,15 @@ function isValidPrice(variable){
 
 
 
+
+//*************************************************** Login of light/on/off */
+
 document.addEventListener('DOMContentLoaded',async()=>{
     let res=await getDataOfOrder();
     if (res.status===401 && res.success===false && res.unauthorized===true)
     {
+        document.getElementById('light').classList.remove('light');
+        document.getElementById('light').classList.add('off');
         alert('لطفا بانام مدیر لاگین کنید');
         return;
     }
@@ -89,6 +94,15 @@ document.addEventListener('DOMContentLoaded',async()=>{
     showInbox(res);
        
 });
+
+const lightOff=document.getElementById('light');
+lightOff.addEventListener('click',()=>{if(lightOff.classList.contains('off'))window.location.href='../admin/login.html'});
+lightOff.addEventListener('mouseover', () => { if (lightOff.classList.contains('off')) lightOff.title = 'لطفا دوباره واردشوید'; else lightOff.title = 'نشست معتبر'; });
+
+
+//*******************************               E N D LIGHToff/on  LOGIN */
+
+
 
 
 
@@ -226,7 +240,7 @@ divInboxDetail.innerHTML='';
 
         lbl.addEventListener('click',async()=>{
                                                 divInbox.style.display='none';
-                                                console.log(row.trackingCode); 
+                                                 
                                                 await patchSeenOrder([row.trackingCode]);
                                                 
                                                 await openOrderDetail(row.trackingCode);});
@@ -378,6 +392,7 @@ tbody.addEventListener('click',(e)=>{
                                         
                                         
                                         deleteProduct(icons.dataset.code,tr);
+                                      //  showProductList();
                                         
                                     }
 
@@ -403,27 +418,35 @@ tbody.addEventListener('click',(e)=>{
 document.addEventListener('DOMContentLoaded',async()=>{
    
     const Rows=await showTableProduct();
-
+Rows.forEach(row=>showProductList(row));
     
 
-    let rowStatus='فعال';
 
-    Rows.forEach(row => {
+
+
+});
+//      **
+
+function showProductList(row){
+
+    let rowStatus = 'فعال';
+
+     {
         const TR = document.createElement('tr');
-        TR.style.color='black';
+        TR.style.color = 'black';
         let statusColor = '';
 
-         switch (row.status) {
+        switch (row.status) {
 
-            case 'active': 
-                            rowStatus = 'فعال';
-                            statusColor='active'
-                            break;
+            case 'active':
+                rowStatus = 'فعال';
+                statusColor = 'active'
+                break;
             case 'inactive': rowStatus = 'غیرفعال';
-                            statusColor='inactive'
+                statusColor = 'inactive'
                 break;
             case 'out_of_stock': rowStatus = 'ناموجود';
-                            statusColor='outOfStock'
+                statusColor = 'outOfStock'
                 break;
             case 'comin_soon': rowStatus = 'به زودی';
                 break;
@@ -431,7 +454,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
                 break;
 
         }
-        
+
         TR.innerHTML = `<td> ${row.code} </td>
                         <td> ${row.name}</td>
                         <td> ${row.quantity}</td>
@@ -477,16 +500,14 @@ document.addEventListener('DOMContentLoaded',async()=>{
 
                        
                         `;
+// tbody.appendChild(TR);
 
-        tbody.appendChild(TR);
-
-        
-    })//foreach
-
+        const old = tbody.querySelector(`.icon-wrap[data-code="${CSS.escape(String(row.code))}"]`)?.closest('tr');
+        if (old) old.replaceWith(TR); else tbody.appendChild(TR);
 
 
-});
-//      **
+    }//foreach
+}
 
 
 
@@ -536,6 +557,8 @@ let result;
       index = 0;
       divAddPic.innerHTML = '';
       btnAddPic.disabled = false;
+      showProductList(result.row);
+      
   }
  else
     showMsg('ذخیره ناموفق بود',false);
@@ -576,8 +599,7 @@ btnAddPic.addEventListener('click',()=>{
                                         if(index<3){
                                             btnAddPic.disabled=false;                                             
                                             inpAddPic.click();
-                                            btnAddPic.style.backgroundImage = ``;
-                                            
+                                            btnAddPic.style.backgroundImage = ``;                                            
 
                                         }
                                         else btnAddPic.disabled=true;
@@ -1083,8 +1105,7 @@ function renderOrdersFromCache() {
             status[row.status],
             payName[row.paymentMethod] ?? '-',
             statusPay[row.statusPayment],
-            row.dateDelivery?.slice(0, 10),
-            ''
+            Intl.DateTimeFormat('fa-IR').format(new Date(row.dateDelivery?.slice(0, 10) || new Date())),''
         ].forEach((value, i) => {
             //row.isSeen = row.isSeen === false ? true : row.isSeen;
             const td = document.createElement('td');
@@ -1460,6 +1481,11 @@ cardImage.classList.add('show');
 
 
 
+
+/**********************             R  E  P  O  R  T         */
+
+const divBorder=document.getElementById('divBorder');
+
 async function showCardReport(){
     cardReport.style.display='flex';
     cardProduct.style.display='none';
@@ -1470,9 +1496,12 @@ async function showCardReport(){
     
 }
 
-async function renderOrdersReport( rows){
+async function renderOrdersReport( rows){showButtonReport();
+
+    
+
     const tblReport=document.getElementById('tbodyTblReport');
-    document.getElementById('tbodyTblReport').innerHTML='';console.log('rows:',rows);
+    document.getElementById('tbodyTblReport').innerHTML='';
 
     if( rows.success===false){
         const tr=document.createElement('tr');
@@ -1543,21 +1572,24 @@ switch(row.paymentMethod){
 
 
 function removeActiveClass(){
-    document.querySelectorAll('#divButton Button').forEach(bt=>bt.classList.remove('classActiveBtn'));
+    document.querySelectorAll('#divButtonReport button').forEach(bt=>bt.classList.remove('classActiveBtn'));    
 }
 
-const btnReportNewOrder=document.getElementById('btnReportNewOrder');// NEW
+const btnReportNewOrder=document.getElementById('btnReportNewOrder');   // NEWest
 btnReportNewOrder.addEventListener('click',async(ev)=>{
     ev.preventDefault();
-    btnReportNewOrder.disabled=true;
-    removeActiveClass();
+    
+    removeActiveClass(btnReportNewOrder);    
     btnReportNewOrder.classList.add('classActiveBtn');
+    btnReportNewOrder.disabled=true;
 
 const resultOfFetch=await getReportOrders('new');
 if(!resultOfFetch) return alert('not found');
 
 renderOrdersReport(resultOfFetch);
 btnReportNewOrder.disabled=false;
+
+
 document.getElementById('spnReportTitleDetail').textContent=' پنج سفارش دریافتی اخیر ';
 })
 
@@ -1599,12 +1631,12 @@ if(!resultToFetch) return alert('not npaid');
 renderOrdersReport(resultToFetch);
     btnReportNotPaid.disabled = false;
     document.getElementById('spnReportTitleDetail').style.whiteSpace='pre-line';
-    document.getElementById('spnReportTitleDetail').textContent = 'ناتمام=سفارشهایی که فقط ثبت سفارش کرده اند ومرحله پرداخت را انجام نداده اند \n(باز) سفارشاتی که هنوز پرداختی انجام نداده اند ';
+    document.getElementById('spnReportTitleDetail').textContent = '(باز) سفارشاتی که هنوز پرداختی انجام نداده اند ';
 
 });
 
 
-const btnReportLessDate = document.getElementById('btnReportLessDate');//Less Date
+const btnReportLessDate = document.getElementById('btnReportLessDate');//Less Date  کمترین زمانهای مانده تا تحویل
 btnReportLessDate.addEventListener('click',async(ev)=>{
     ev.preventDefault();
     btnReportLessDate.disabled=true;
@@ -1620,13 +1652,192 @@ btnReportLessDate.disabled=false;
 });
 
 
+function showButtonReport(){
+    tblReport.style.display = 'block';    
+    document.getElementById('spnReportTitleDetail').style.display = 'flex';
+    document.getElementById('divBorder').style.display='none';
+}
+function hideButtonReport(){
+    tblReport.style.display = 'none';  
+    document.getElementById('spnReportTitleDetail').style.display='none';
+    document.getElementById('divBorder').style.display = 'flex';
+}
 
+function remapRange100(minRange, maxRange, value) {return ((value-minRange)/(maxRange-minRange))*100;}
+
+
+
+
+
+const btnReportBorder = document.getElementById('btnReportBorder');     // BORDER
+btnReportBorder.addEventListener('click',async(e)=> {
+const tblReport=document.getElementById('tblReport');
+    hideButtonReport();
+    
+
+    const resultOfFetch=await getReportOrders('border');
+
+    console.log('resultOfFetch:',resultOfFetch[0]);
+
+    if(resultOfFetch?.way==='bad') return showMsg('خطای ارتباطی با سرور',false);
+    if(!resultOfFetch[0]?.success && resultOfFetch[0]?.result===0) return showMsg('موردی یافت نشد',false);
+
+    
+
+const rows=resultOfFetch;           
+
+
+console.log('border:',resultOfFetch);
+const total=rows.map(r=>Number(r.total));
+const maxTotal=Math.max(...total);
+
+    divBorder.innerHTML = '';
+    divBorder.style.cssText+='position:relative;border-bottom:2px solid black;border-left:2px solid black;color:black;   width:370px;height:200px;';
+
+    const area=document.createElement('div');
+    area.style.cssText=('position:relative;flex-direction:column;justify-content:center;align-items:center;  width:100%;height:100%');
+
+    rows.forEach((row,i)=>{i*=30;
+        const heightBar = remapRange100(0,maxTotal,Number(row.total));
+            const bar=document.createElement('div');
+            const lbl=document.createElement('span');
+            const crown=document.createElement('span');
+            crown.style.cssText=`position:absolute; left:${-50}px;bottom:${heightBar}%;font-size:10px;color:red`;
+            crown.textContent=`${row.total ? Intl.NumberFormat('fa-IR').format(row.total) : ''}`;
+            bar.style.cssText=`position:absolute;bottom:0;background:blue;  width:10px;height:${heightBar}%;left:${10+i}px`;
+            lbl.style.cssText=`position:absolute;bottom:-20px;left:${10+i}px;font-size:10px;transform:rotate(330deg);`;
+            lbl.textContent=`${Intl.DateTimeFormat('fa-IR',{month:"long"}).format(new Date(row.month.slice(0, 10)))}`;
+
+
+            area.appendChild(bar); area.appendChild(lbl); area.appendChild(crown); divBorder.appendChild(area);
+    });
+
+
+   
+    
+    console.log(bar.getBoundingClientRect(),'\n',divBorder.getBoundingClientRect());
+
+    
+
+  /*  divBorder.style.cssText = 'display:flex;align-items:flex-end;gap:4px;height:300px;width:100%';
+    divBorder.style.backgroundColor = '#b6cfc1';
+
+    const max = Math.max(...rows.map(r => Number(r.total)), 1);
+
+    rows.forEach(r => {
+        const text = `${Intl.DateTimeFormat('fa-IR').format(new Date(r.day.slice(0, 10)))}  ✿  ${Number(r.total).toLocaleString('fa-IR') } تومان `;
+
+        const col = document.createElement('div');//mouse
+        col.style.cssText = 'flex:1;display:flex;flex-direction:column;align-items:center;font-size:7px';
+        col.title = text;
+
+      ##  const area = document.createElement('div');
+        area.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:flex-end;width:100%;height:200px';
+
+        const cnt = document.createElement('span');
+        cnt.textContent = `${ r.ct } سفارش`;
+
+      ##  const bar = document.createElement('div');
+        bar.style.cssText = `width:100%;background:#4796f6;border-radius:4px 4px 0 0;height:${Math.max(Number(r.total) / max * 170, 2)}px`;
+
+        const lbl = document.createElement('span');
+        lbl.textContent = `${Intl.DateTimeFormat('fa-IR').format(new Date(r.day.slice(0, 10)))}`;
+        lbl.style.cssText = 'writing-mode:vertical-rl;transform:rotate(330deg);white-space:nowrap;height:80px;margin-top:6px;font-size:10px';
+        lbl.textContent+=`  ${Intl.DateTimeFormat('fa-IR',{weekday:"long"}).format(new Date(r.day.slice(0,10)))}`;
+
+        area.append(cnt, bar);
+        col.append(area, lbl);
+        divBorder.appendChild(col);
+    });*/
+
+     
+   
+
+   
+
+    
+})
 
 
 /********************************************* V  I  S  I  T  */
 
 
-function visit(){
+async function visit(){
     const divVisit=document.getElementById('divVisit');
-    const dataOfVisit=getDaraOfVisit();
+    const dataOfVisit=await getDataOfVisit();
+
+    if(!dataOfVisit || dataOfVisit.unauthorized || dataOfVisit.status===401){return divVisit.textContent='خطا در دریافت اطلاعات';}
+
+    divVisit.innerHTML=`کل بازدیدها :${Number(dataOfVisit.total)} <br> صفحه آلبوم: ${dataOfVisit.album} 
+                          <br> صفحه ثبت: ${dataOfVisit.form} <br> کاربران آن لاین: ${dataOfVisit.online} <br> <span style="color:red">تعداد حملات:${dataOfVisit.bot}</span>`;
+}
+
+visit();
+
+
+
+/**********************************************************************************/ 
+//////////////////////////////////////////////////////////////////////////////////////*/
+
+/* ---------- اعلان سفارش روی گوشی ---------- */
+
+function keyToBytes(text) {
+    const pad = '='.repeat((4 - text.length % 4) % 4);
+    const base = (text + pad).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+}
+
+async function pushSubscribe() {
+    await navigator.serviceWorker.register('../admin/push.js');
+    const reg = await navigator.serviceWorker.ready;
+
+    const { key } = await (await fetch('/push/key')).json();
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+        sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: keyToBytes(key)
+        });
+    }
+
+    const res = await fetch('/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sub)
+    });
+    return res.ok;
+}
+
+const btnPush = document.getElementById('btnPush');
+btnPush.style.disabled = false;
+
+if (btnPush) {
+    if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+        btnPush.style.disabled = true;
+    } else {
+        if (Notification.permission === 'granted') {
+            pushSubscribe()
+                .then(function (ok) { if (ok) btnPush.textContent = 'اعلان فعال است ✅'; })
+                .catch(function (e) { console.log('KHATAYE PUSH :', e); });
+        }
+
+        btnPush.addEventListener('click', async function () {
+            try {
+                const perm = await Notification.requestPermission();
+                if (perm !== 'granted') {
+                    alert('اجازه‌ی اعلان داده نشد. از تنظیمات سایت در مرورگر فعال کنید.');
+                    return;
+                }
+                const ok = await pushSubscribe();
+                btnPush.textContent = ok ? 'اعلان فعال است ✅' : 'خطا در فعال‌سازی، دوباره بزن';
+            } catch (e) {
+                console.log('KHATAYE PUSH :', e);
+                btnPush.textContent = 'خطا در فعال‌سازی، دوباره بزن';
+            }
+        });
+    }
 }

@@ -19,7 +19,9 @@ import { dirname } from 'path';
 import { success } from 'zod';
 import { late } from 'zod/v3';
 import moment from 'jalali-moment';
-import rateLimit from 'express-rate-limit'
+import rateLimit from 'express-rate-limit';
+
+
 
 
 const limitGeneral = rateLimit({
@@ -32,17 +34,33 @@ const limitGeneral = rateLimit({
 
 });
 
-const limitAdmin=rateLimit({
-    windowMs:15*60*1000,
-    limit:5,
-    standardHeaders:'draft-8',
-    legacyHeaders:false,
-    message:{error:'تعداد درخواست ورود بیش ازحد '}
+// ورود مدیر: ده تلاش ناموفق در پانزده دقیقه (ورود موفق شمرده نمی‌شود)
+const limitLogin = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    message: { error: 'تعداد درخواست ورود بیش ازحد ' }
+});
+
+// پیگیری سفارش و پرداخت: جلوگیری از حدس زدن کدرهگیری
+const limitTrack = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'تعداد درخواست بیش ازحد' }
 });
 
 
 const app = express();
 const port = 3000;
+
+app.set('trust proxy', 1);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 app.use(express.json());
 
@@ -53,18 +71,25 @@ const sessionAdmin =
         resave: false,
         saveUninitialized: false,
         cookie: {/* maxAge: 1000 * 60 * 60 * 8, */ httpOnly: true, sameSite: 'strict' }
-        // TIME LIFE= 8 HOURSE it's comment
+        // TIME LIFE= 8 HOURSE it's comment ||| session this is alive= to close explorer
     });
 app.use(sessionAdmin);
 
 //***********************************       socket.io
 
+//  import webPush from 'web-push'; =:
+        import {createRequire} from 'node:module';
+        const require=createRequire(import.meta.url);
+        const webPush=require('web-push');
 
+       
 
 
 import { createServer } from "http";
 import { Server } from "socket.io";
 import { timerify } from 'perf_hooks';
+
+
 const httpServer = createServer(app);
 const io = new Server(httpServer);
 
@@ -79,6 +104,35 @@ io.on("connection", (socket) => {
     socket.join("adminRoom");
 });
 
+
+//notifacation in browrser
+
+webPush.setVapidDetails(`mailto:${process.env.EMAIL}`,process.env.VAPID_PUBLIC_KEY,process.env.VAPID_PRIVATE_KEY);
+
+app.get('/push/key',onlyAdmin,(req,res)=>
+    res.json({key:process.env.VAPID_PUBLIC_KEY})
+);
+
+
+app.post('/push/subscribe',onlyAdmin,async(req,res)=>{
+   await fs.writeFile(path.join(__dirname, '/p.dat'),JSON.stringify(req.body));
+    res.json({success:true});
+});
+
+
+async function notifyAdminPush(title,text) {
+
+    try{
+        const sub=JSON.parse(await fs.readFile(path.join(__dirname, '/p.dat'),'utf8'));
+        await webPush.sendNotification(sub,JSON.stringify({title:title,body:text}));
+    }catch (e){console.log('KHATAYE PUSH',e.statusCode||e.message);}
+    
+}
+
+
+
+
+
 /***************************************            */
 
 
@@ -87,8 +141,6 @@ io.on("connection", (socket) => {
 
 
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
 
 
 
@@ -100,21 +152,21 @@ function shortAgent(ua = '') {
 
 
     const os = /android/.test(u) ? 'android'
-                    : /iphone|ipad|ipod/.test(u) ? 'ios'
-                    : /windows/.test(u) ? 'windows'
-                    : /macintosh|mac os x/.test(u) ? 'mac'
+        : /iphone|ipad|ipod/.test(u) ? 'ios'
+            : /windows/.test(u) ? 'windows'
+                : /macintosh|mac os x/.test(u) ? 'mac'
                     : /linux/.test(u) ? 'linux' : 'other';
 
     const br = /edg\//.test(u) ? 'edge'
-                        : /opr\/|opera/.test(u) ? 'opera'
-                        : /firefox|fxios/.test(u) ? 'firefox'
-                        : /chrome|crios/.test(u) ? 'chrome'
-                        : /safari/.test(u) ? 'safari' : 'other';
+        : /opr\/|opera/.test(u) ? 'opera'
+            : /firefox|fxios/.test(u) ? 'firefox'
+                : /chrome|crios/.test(u) ? 'chrome'
+                    : /safari/.test(u) ? 'safari' : 'other';
 
     return os + '.' + br;
 }
 
-app.use((req, res, next) => {    
+app.use((req, res, next) => {
     const ip = req.ip;
     const userAgent = shortAgent(req.get('user-agent'));
     const path = req.path;
@@ -123,7 +175,10 @@ app.use((req, res, next) => {
 
 
 
-    const page = { '/public/html/': 'home', '/public/html/index.html': 'home', '/public/html/album.html': 'album', '/public/html/orderSave.html': 'orderSave' };
+    const page = { '/public/html/': 'home',
+         '/public/html/index.html': 'home', 
+         '/public/html/album.html': 'album', 
+         '/public/html/orderSave.html': 'orderSave' };
 
     const p = page[path];
     if (!p || req.method !== 'GET') return next();
@@ -141,20 +196,22 @@ app.use((req, res, next) => {
 
 
 
-app.use('/public',limitGeneral, express.static(path.join(__dirname, '../public')));
+app.use('/public', express.static(path.join(__dirname, '../public')));
 
 function adminGuard(req, res, next) {
-    const requestPage = req.path === '/' || req.path.endsWith('.html');
+
+    const requestPage = req.path === '/admin' || req.path.endsWith('.html');
+
     if (requestPage && (req.path !== '/login.html') && !req.session.isAdmin) {
         return res.redirect('/admin/login.html');
     }
 
-    if (requestPage) res.set('Cathe-Control', 'no-store');
+    if (requestPage) res.set('Cache-Control', 'no-store');
     next();
 
 }
 
-app.use('/admin',limitAdmin, adminGuard, express.static(path.join(__dirname, '../admin')));
+app.use('/admin', adminGuard, express.static(path.join(__dirname, '../admin')));
 
 
 
@@ -167,30 +224,6 @@ const pool = new Pool({
     port: 5432
 
 })
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -218,24 +251,6 @@ app.post('/bale/webhook', async (req, res) => {
         res.sendStatus(502);
     }
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -271,26 +286,11 @@ const upload = multer({
 
 
 
-app.use((err, req, res, next) => {
-    console.error(err);
-    if (res.headersSent) return next(err);
-    res.status(500).json({ ok: false, message: 'خطای سرور' });
-});
-
-
-
-
-
-
-
-
-
-
 //Add product
-app.post('/product', upload.array('images', 3), async (req, res) => {
+app.post('/product', onlyAdmin, upload.array('images', 3), async (req, res) => {
 
     const { code, name, price, quantity, status } = JSON.parse(req.body.data);
-    const folderAddress = path.join(__dirname, '../', '/public', '/image', '/flower', code);
+    const folderAddress = path.join(__dirname, '../', '/public', '/image', '/flower', path.basename(String(code)));
     await fs.mkdir(folderAddress, { recursive: true });
 
     const images = [];
@@ -313,7 +313,7 @@ app.post('/product', upload.array('images', 3), async (req, res) => {
     const result = await pool.query(`INSERT INTO product (code,name,price,quantity,status)VALUES($1,$2,$3,$4,$5) RETURNING *`, [code, name, price, quantity, status]);
 
     if (result.rowCount > 0)
-        return res.json({ success: true });
+        return res.json({ success: true ,row:result.rows[0]});
 
 
 });
@@ -336,14 +336,14 @@ app.get('/product/show', async (req, res) => {
 
 app.get("/product/image/:code/:filename", async (req, res) => {
 
-    const p = path.join(__dirname, '../public/image/flower', req.params.code, req.params.filename);
+    const p = path.join(__dirname, '../public/image/flower', path.basename(req.params.code), path.basename(req.params.filename));
     res.sendFile(p);
 
 
 
 });
 
-app.delete('/delete/:table/:key',limitAdmin, async (req, res) => {
+app.delete('/delete/:table/:key', onlyAdmin,adminGuard, async (req, res) => {
 
 
     const permittedTabel = ['product', 'order', 'customer'];
@@ -365,7 +365,7 @@ app.delete('/delete/:table/:key',limitAdmin, async (req, res) => {
         res.send({ count: row.rowCount });
         if (row.rowCount > 0) {
 
-            const folderAddress = path.join(__dirname, '../', 'public', 'image', 'flower', key);
+            const folderAddress = path.join(__dirname, '../', 'public', 'image', 'flower', path.basename(String(key)));
             try {
                 await fs.rm(folderAddress, { force: true, recursive: true });
             } catch (error) {
@@ -381,22 +381,22 @@ app.delete('/delete/:table/:key',limitAdmin, async (req, res) => {
 
 
 
-app.put('/product/edit',limitAdmin, upload.array('images', 3), async (req, res) => {
+app.put('/product/edit', onlyAdmin, upload.array('images', 3), async (req, res) => {
 
 
 
     try {
 
         const { name, code, price, quantity, status } = JSON.parse(req.body.data);
-        const result = await pool.query(`UPDATE product SET name=$1,price=$2,quantity=$3,status=$4 WHERE code=$5`, [name, price, quantity, status, code])
+        const result = await pool.query(`UPDATE product SET name=$1,price=$2,quantity=$3,status=$4 WHERE code=$5 RETURNING *`, [name, price, quantity, status, code])
 
-        if (result.rowCount > 0)
-            res.send({ success: true });
+        if (result.rowCount > 0){
+            res.json({ success: true ,row:result.rows[0]});
 
 
 
         if (req.files && req.files.length > 0) {
-            const folderAddress = path.join(__dirname, '../public/image/flower', code);
+            const folderAddress = path.join(__dirname, '../public/image/flower', path.basename(String(code)));
 
             await fs.rm(folderAddress, { recursive: true, force: true });
 
@@ -416,11 +416,12 @@ app.put('/product/edit',limitAdmin, upload.array('images', 3), async (req, res) 
 
 
 
+
         }//if
 
+    }//if result.rowCount
 
-
-    } catch (error) { console.log('KHATAYE EDIT PRODUCT...', error); res.send({ success: false }); console.log('RES::::::::::::', result); };
+    } catch (error) { console.log('KHATAYE EDIT PRODUCT...', error); res.send({ success: false }); };
 
 
 
@@ -429,8 +430,8 @@ app.put('/product/edit',limitAdmin, upload.array('images', 3), async (req, res) 
 
 
 
-app.get('/product/getPic/:code',limitAdmin, async (req, res) => {
-    const code = req.params.code;
+app.get('/product/getPic/:code', onlyAdmin, async (req, res) => {
+    const code = path.basename(req.params.code);
     const pathFolder = path.join(__dirname, '../public/image/flower/', code);
 
     const files = await fs.readdir(pathFolder);
@@ -475,12 +476,36 @@ async function generatedTrackingCode() {
     return code;
 }
 
-app.post('/order/save',limitGeneral, async (req, res) => {
+async function controlInputRepeat(mobile) {
+    const check = await pool.query(
+        `SELECT "createdAt" FROM "order"
+         WHERE "mobileSender"=$1
+         ORDER BY "createdAt" DESC LIMIT 1`, [mobile]);
+
+    if (!check.rows.length) return 1;
+
+    const lastTime = new Date(check.rows[0].createdAt).getTime();
+    return (Date.now() - lastTime) < 60000 ? -1 : 1;
+}
+const limitOrder = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { ok: 'rep' }
+});
+
+app.post('/order/save', limitOrder, async (req, res) => {
+
 
     let { nameSender, nameReciver, mobileSender, telSender, telReciver,
         mobileReciver, note, comment, address, city, dateDelivery, timeOf, timeTo, lat, lon,
 
         items } = req.body;
+
+
+    if ((await controlInputRepeat(mobileSender)) < 0)       //جلوگیری از تکرارثبت تا یک دقیقه
+        return res.status(429).json({ ok: 'rep' });
 
     dateDelivery = moment(dateDelivery, 'jYYYY/jMM/jDD').format('YYYY/MM/DD');
     console.log('nameSender:', nameSender);
@@ -533,8 +558,12 @@ app.post('/order/save',limitGeneral, async (req, res) => {
     dateDelivery = dateDelivery
         .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
         .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        
+        const dn=new Date().toISOString().slice(0,10);
+        const dateNow=dn.replaceAll('-','/');
 
-    const dateNow = TAGHVIM.from(Date.now()).locale('fa', 'YYYY/MM/DD').format('YYYY/MM/DD'); console.log('EMORZ:', dateNow, 'CUSTOMER DATE:', dateDelivery);
+  /*  const dateNow = TAGHVIM.from(Date.now()).locale('fa', 'YYYY/MM/DD').format('YYYY/MM/DD');*/ console.log('EMORZ:', dateNow, 'CUSTOMER DATE:', dateDelivery);
+  
     if (dateNow >= dateDelivery) {
         return res.status(400).json({ ok: false, msg: 'Date' })
     }
@@ -568,7 +597,7 @@ app.post('/order/save',limitGeneral, async (req, res) => {
             let givePrice = 'SELECT price FROM product WHERE code=$1';
             let priceResult = await client.query(givePrice, [anyCodeProduct]);
             let saveOrderItem = await client.query('INSERT INTO "orderItems" ("trackingCode","quantity","id","codeProduct") VALUES ($1,$2,$3,$4)RETURNING *', [trackingCode, product.quantity, id, anyCodeProduct]);
-            totalPrice += Number(product.quantity) * Number(priceResult.rows[0].price);
+            totalPrice += Number(product.quantity) * Number((priceResult.rows[0].price));
 
             await client.query('UPDATE "product" SET "quantity" = "quantity" - $1 WHERE code = $2 AND quantity >= $1', [product.quantity, anyCodeProduct]);
         };
@@ -607,15 +636,14 @@ app.post('/order/save',limitGeneral, async (req, res) => {
 
         io.to("adminRoom").emit("adminRoom", data);
 
-
         res.json({
-            success: 'ok', trackingCode: trackingCode, timeOf: timeOf, timeTo: timeTo, dateDelivery: dateDelivery, totalPrice: totalPrice, address: address
+            success: 'ok', trackingCode: trackingCode, timeOf: timeOf, timeTo: timeTo, dateDelivery:(Intl.DateTimeFormat('fa-IR').format(new Date(dateDelivery))), totalPrice: totalPrice, address: address
             , dayOfweek: TAGHVIM.from(dateDelivery, 'fa', 'YYYY/MM/DD').locale('fa').format('dddd')
         });
 
         let namesProduct = '';
         for (const [code, name] of items) { namesProduct += name.name + '-' };
-        sendToBale(`${id}
+       await sendToBale(`${id}
    🔎 کدپیگیری ${trackingCode}
    📱 فرستنده ${mobileSender}
    📆 تحویل ${Intl.DateTimeFormat('fa-IR').format(new Date(dateDelivery))}
@@ -629,7 +657,7 @@ app.post('/order/save',limitGeneral, async (req, res) => {
         console.log('KHATAYE SABTE SEFARESH :', error);
 
         await client.query('ROLLBACK');
-        res.json({ success: false });
+          res.json({ success: false });
 
 
     } finally { client.release(); }
@@ -650,7 +678,7 @@ app.post('/order/save',limitGeneral, async (req, res) => {
 
 // cancel order (laghv sefaresh)
 
-app.patch('/order/cancel/',limitGeneral, async (req, res) => {
+app.patch('/order/cancel/', limitGeneral, async (req, res) => {
 
     const { mobileSender, trackingCode } = req.query;
 
@@ -673,15 +701,15 @@ app.patch('/order/cancel/',limitGeneral, async (req, res) => {
 
 // Ttracking order(peygiri)
 
-app.get('/order/tracking/', async (req, res) => {
+app.get('/order/tracking/', limitTrack, async (req, res) => {
     const { mobile, code } = req.query;
 
     try {
 
         const row = await pool.query(`SELECT *,to_char("dateDelivery" , 'YYYY/MM/DD') AS "dateDelivery" FROM "order" WHERE "mobileSender"=$1 AND "trackingCode"=$2`, [mobile, code]);
 
-        row.rows[0].createdAt = TAGHVIM(row.rows[0].createdAt, 'YYYY-MM-DD').locale('fa').format('YYYY/MM/DD');
         if (row.rowCount > 0) {
+            row.rows[0].createdAt = TAGHVIM(row.rows[0].createdAt, 'YYYY-MM-DD').locale('fa').format('YYYY/MM/DD');
             res.status(200).json({ ok: true, data: row.rows[0] });
             return;
         }
@@ -735,7 +763,7 @@ app.get('/order/list/:page/:rowCount', onlyAdmin, async (req, res) => {
 
 
 
-app.get('/order/details/:trackingCode', async (req, res) => {
+app.get('/order/details/:trackingCode', limitTrack, async (req, res) => {
 
     const { trackingCode } = req.params;
     const { rows } = await pool.query(`SELECT "orderItems"."codeProduct", "product".name, "orderItems".quantity
@@ -771,7 +799,7 @@ app.patch('/order/update/:trackingCode', onlyAdmin, async (req, res) => {
 
 
 
-app.post('/occasion/save', async (req, res) => {
+app.post('/occasion/save', onlyAdmin, async (req, res) => {
 
     const { name, date } = req.body;
 
@@ -803,8 +831,7 @@ app.get('/occasion/list', async (req, res) => {
 
 
 
-
-app.delete('/occasion/del/:date', async (req, res) => {
+app.delete('/occasion/del/:date', onlyAdmin, async (req, res) => {
     const date = req.params.date;
 
     try {
@@ -836,16 +863,31 @@ function onlyAdmin(req, res, next) {
 
 
 
-app.patch('/order/pay/cash', async (req, res) => {
+app.patch('/order/pay/cash', limitTrack, async (req, res) => {
 
+    try{
+    
     const { method, trCode } = req.body;
     console.log('method:', method, 'trCode:', trCode);
     if (method === 'cash') {
         const payCash = await pool.query('UPDATE "order" SET "paymentMethod"=$1,"statusPayment"=$2 WHERE "trackingCode"=$3 RETURNING *', ['cash', 'notPaid', trCode]);
-        if (payCash.rowCount > 0) res.json({ ok: true });
+        if (payCash.rowCount > 0) {
+            res.json({ ok: true });
 
-        sendToBale(`🟠حضوری\n${payCash.rows[0].id}:\nسفارش جدید:${payCash.rows[0].trackingCode}\nقیمت کل :${payCash.rows[0].totalPrice}`);
+            await sendToBale(`🟠حضوری\n${payCash.rows[0].id}:\nسفارش جدید:${payCash.rows[0].trackingCode}\nقیمت کل :${payCash.rows[0].totalPrice}`);
+
+            await notifyAdminPush('🟠پرداخت حضوری', payCash.rows[0].trackingCode + '\u2003' + 'کدپیگیری' + '\n' +
+                payCash.rows[0].mobileSender + '\u2003' + 'فرستنده' + '\n' +
+                Intl.DateTimeFormat('fa-IR').format(new Date(payCash.rows[0].dateDelivery)) + '\u2003' + 'تحویل' + '\n' +
+                Intl.NumberFormat('fa-IR').format(payCash.rows[0].totalPrice) + '\u2003' + 'تومان');
+           
+        }
+        else
+            res.json({ ok: false });
     }
+    else
+        res.json({ ok: false });
+}catch(e){console.log('KHATAYE SABTE RESID CASH :',e.message);res.status(500).json({ok:false})}
 
 });
 
@@ -869,7 +911,7 @@ const uploadReceipt = multer({
 
 
 
-app.post('/order/pay/card', uploadReceipt.single('picReceipt'), async (req, res) => {
+app.post('/order/pay/card', limitTrack, uploadReceipt.single('picReceipt'), async (req, res) => {
 
     const data = req.body;
     try {
@@ -895,9 +937,21 @@ app.post('/order/pay/card', uploadReceipt.single('picReceipt'), async (req, res)
         const saveMethod = await pool.query('UPDATE "order" SET "paymentMethod"=$1,"statusPayment"=$2,"datePayment"=$3 WHERE "trackingCode"=$4 RETURNING *', ['card', 'paid', new Date(), data.trCode]);
         if (saveMethod.rowCount > 0) {
             res.json({ ok: true });
-            sendToBale(`🟢*کارت به کارت*\n${saveMethod.rows[0].id}:\nسفارش جدید:${saveMethod.rows[0].trackingCode}\nتاریخ پرداخت:${new Intl.DateTimeFormat('fa-IR').format(new Date(saveMethod.rows[0].datePayment))}\n
+           await sendToBale(`🟢*کارت به کارت*\n${saveMethod.rows[0].id}:\nسفارش جدید:${saveMethod.rows[0].trackingCode}\nتاریخ پرداخت:${new Intl.DateTimeFormat('fa-IR').format(new Date(saveMethod.rows[0].datePayment))}\n
                      \n\n قیمت کل :${saveMethod.rows[0].totalPrice}\n`);
-        }
+
+
+           
+
+            await notifyAdminPush('🟢 کارت به کارت',
+                saveMethod.rows[0].trackingCode + '\u2003' + 'کدپیگیری' + '\n' +
+                saveMethod.rows[0].mobileSender + '\u2003' + 'فرستنده'  + '\n' +
+                Intl.DateTimeFormat('fa-IR').format(new Date(saveMethod.rows[0].dateDelivery)) + '\u2003' + 'تحویل' + '\n' +                
+                Intl.NumberFormat('fa-IR').format(saveMethod.rows[0].totalPrice) + '\u2003' + 'تومان');
+
+        }//if
+
+
 
     } catch (e) {
         console.log('KHATAYE SABTE RESID :', e.message);
@@ -1029,38 +1083,47 @@ app.get('/show/order/image/receipt/:trackingCode', onlyAdmin, async (req, res) =
 
 
 
-app.get('/order/report/', async (req, res) => {
+app.get('/order/report/', onlyAdmin, async (req, res) => {
 
     const typeReport = req.query.typeReport;
 
-    const report = ['new', 'paid', 'notPaid', 'fast']; console.log("typeReport :", typeReport);
+    const report = ['new', 'paid', 'notPaid', 'fast','border']; console.log("typeReport :", typeReport);
     if (!report.includes(typeReport)) return res.json({ success: false, way: 'bad' });
-
+/*
     const parts = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
         timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit'
     }).formatToParts(new Date());
     const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
-    const today = `${p.year}-${p.month}-${p.day}`;
-
+    let today = `${p.year}-${p.month}-${p.day}`;
+*/
+  let today=new Date();
 
     let sql, par = [];
     switch (typeReport) {
-        case 'new': sql = 'SELECT * FROM "order" ORDER BY "createdAt" LIMIT 5'; console.log('sql:', sql);
+        case 'new': sql = 'SELECT * FROM "order" WHERE "dateDelivery">=$1 ORDER BY  "createdAt" DESC LIMIT 5'; par=[today];
             break;
-        case 'paid': sql = 'SELECT * FROM "order" WHERE "statusPayment"=$1'; par = ['paid'];
+        case 'paid': sql = 'SELECT * FROM "order" WHERE "statusPayment"=$1 AND "dateDelivery">=$2'; par = ['paid',today];
             break;
-        case 'notPaid': sql = 'SELECT * FROM "order" WHERE "statusPayment"=$1'; par = ['notPaid'];
+        case 'notPaid': sql = 'SELECT * FROM "order" WHERE ("statusPayment"=$1 AND "dateDelivery">=$2)'; par = ['notPaid',today];
             break;
         case 'fast': sql = 'SELECT * FROM "order" WHERE "dateDelivery">=$1 ORDER BY "dateDelivery" ASC LIMIT 10'; par = [today];
             break;
+
+        case 'border': sql = 'SELECT date_trunc(\'month\', "createdAt")::date AS month , COUNT(*) AS ct , SUM("totalPrice") AS total FROM "order" '+
+                             'WHERE "status"<>$1 AND ("statusPayment"=$2)'+
+                             ' GROUP BY month ORDER BY month ';par=['canceled','paid'];
     }
 
-    const result = await pool.query(sql, par); console.log('result:', result.rows);
+    const result = await pool.query(sql, par); 
+    
+    console.log('result:', result.rows);
+
+    
 
     if (result.rowCount > 0)
         res.json({ success: true, result: result.rows });
     else
-        res.json({ success: false });
+        res.json({ success: false,result: [] });
 
 
 });
@@ -1108,7 +1171,7 @@ async function writeLog(file, text) {
 }
 
 
-app.post('/loginAADDMMIINN/', async (req, res) => {
+app.post('/loginAADDMMIINN/', limitLogin, async (req, res) => {
     const file = path.join(__dirname, '../private/drowsap.dat');
     const when = TAGHVIM().locale('fa').format('jYYYY/jMM/jDD HH:mm:ss');
 
@@ -1148,27 +1211,19 @@ app.post('/loginAADDMMIINN/', async (req, res) => {
 
 
 // V  I  S  I  T
-
-app.get('/visit', async (req, res) => {
-
-
-    const save = pool.query('SELECT * FROM "visit" ', [])
-
-})
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+app.get('/visit/stats', onlyAdmin, async (req, res) => {
+try{    
+    const rows  = await pool.query(`
+        SELECT
+          COUNT(*) FILTER (WHERE "userAgent"='bot') AS bot,
+          COUNT(*) FILTER (WHERE "userAgent" <> 'bot') AS total,
+          COUNT(DISTINCT ip) FILTER (WHERE step='album' AND "userAgent" <> 'bot') AS album,
+          COUNT(*) FILTER (WHERE step='orderSave' AND "userAgent" <> 'bot') AS form,
+          COUNT(DISTINCT ip) FILTER (WHERE "createdAt" > now() - interval '5 minutes' AND "userAgent" <> 'bot') AS online
+        FROM "visit"`);
+    res.json(rows.rows[0]);
+}catch(e){res.send({e:'error'});console.log('KHATAYE AMARDEHI :',e.message);};
+});
 
 
 
@@ -1215,10 +1270,14 @@ httpServer.listen(port, () => { console.log('server http start...') });
 
 
 async function sendToBale(text) {
-    const url = `https://tapi.bale.ai/bot${process.env.BALE_TOKEN_ADMIN}/sendMessage`;
-    await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: process.env.BALE_CHAT_ID_ADMIN, text }),
-    });
+
+       try{         
+                const url = `https://tapi.bale.ai/bot${process.env.BALE_TOKEN_ADMIN}/sendMessage`;
+                await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ chat_id: process.env.BALE_CHAT_ID_ADMIN, text }),
+                });
+
+            }catch(e){console.log('KHATAYE ERSAL PAYAM BALE :',e.message);}
 }

@@ -407,7 +407,8 @@
 
         /* --- آماده‌سازی (مناسبت‌ها) --- */
         .cardSetup {
-            width: 90dvw;
+            width: 80%;
+            max-height: 200px;
             display: flex;
             flex-direction: row;
             justify-content: space-between;
@@ -737,15 +738,52 @@
     justify-content: center;align-items: center;gap: 10px;width: 95%;flex-wrap: wrap;margin: 10px;}
 .cardReport button{background-color: #4796f6;color: white;font-weight: bold;}
 
-.classActiveBtn{border: 2px solid green;}
+.classActiveBtn::before{
+
+    content:'✓';
+            justify-content: space-between;
+            border-radius: 10px;
+            border: 1px solid #4796f6;
+            background: #fff;
+            color: #4796f6;
+            cursor: pointer;
+            transition: scale .1s, box-shadow .15s, opacity .15s;}
 .col{display: flex;flex-direction: column;justify-content: flex-start;align-items: flex-start;font-size: 12px;}
 #spnReportTitleDetail{margin-top: 20px;}
+#divBorder { display: none; }
+.cardReport .col { width: 80%; }
+
+#divButtonReport {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+}
+
+#cardSetupNOTIFICATION{display: flex;flex-direction: row;justify-content: center;align-items: center;
+                        left:20px;border: 1px solid gray;border-radius: 10px;padding: 10px;
+}
+
+#log{position: fixed;
+     top:10px;
+     left: 10px;
+     z-index: 10000000;
+     cursor: pointer;
+    }
+.light{display:block;background-color: rgb(4, 250, 4);border-radius: 50%;width: 30px;height: 30px; border: 3px solid rgba(162, 236, 162, 0.501);font-size: 20px}
+.light::before{content:' 👤';color: transparent;text-shadow:0 0 0 #FFF;}
+.off{display:block;background-color: rgb(250, 4, 4);border-radius: 50%;width: 30px;height: 30px; border: 3px solid rgba(236, 162, 162, 0.501);font-size: 20px}
+.off::after{content:'نشست.نامعتبر ';font-size: 10px;right:-50px}
 
         /* ====================================================================== */
         /* ============================== موبایل ================================= */
         /* ====================================================================== */
         @media (max-width:768px) {
-            #divButton{display: flex;flex-direction: column;}
+            #divBorder{width: 95%;height: 300px;}
+            #divButtonReport{display: flex;flex-direction: column;}
+
+            .tableBox{width: 100%;font-size: 8px;min-width: 100%;margin: 0;padding: 0;}
+            .col,.cardReport,#tblReport{display: table;width: 100%;}
 
             input,
             select {
@@ -1031,9 +1069,11 @@
 
             /* ---------- آماده‌سازی ---------- */
             .cardSetup {
+                flex-direction: column;
                 width: 100%;
                 padding: 10px;
                 box-sizing: border-box;
+                gap:20px;
             }
 
             .cardSetup>div {
@@ -1122,7 +1162,9 @@
         .receipt{display: flex;flex-direction: column;align-items: center;justify-content: center;width:90dvw;gap: 5px;}
 
         
-        #divButton{flex-direction: column ;gap: 10px;}
+        #divButtonReport{flex-direction: column ;gap: 10px;}
+
+        .visit{font-size: 10px;border: 1px solid #cbcbcb;padding: 5px;border-radius: 5px;}
         
     }
 
@@ -1131,7 +1173,7 @@
         /* ============================== دسکتاپ ================================= */
         /* ====================================================================== */
         @media (min-width:769px) {
-
+.visit{position: fixed;left:10px;top: 80%;font-size: 12px;border: 1px solid #dedddd;padding: 5px;border-radius: 5px;}
             .container {
                 width: calc(100% - 151px);
                 height: auto;
@@ -1324,7 +1366,9 @@
 
 <body>
     <header>
-        <h1>Dashboard Mangement</h1>
+        <h1>داشبورد مدیریت</h1>
+
+        <div id="log"> <span id="light" class="light"></span> </div>
     </header>
 
 
@@ -1557,6 +1601,13 @@
 
                 </div>
 
+                                <!--PART 2 INITIAL-->
+                <div id="cardSetupNOTIFICATION">
+                    <button id="btnPush">فعالسازی اعلان مرورگر <br>(notification)</button>
+
+                </div>
+
+    
 
             </div>
 
@@ -1606,15 +1657,14 @@
 
             <div id="cardReport" class="cardReport cardAnaliz">
                 <div class="col">
-                        <div id="divButton">
+                        <div id="divButtonReport">
                             <button id="btnReportNewOrder" type="button">جدیدترین سفارشها</button>
                             <button id="btnReportLessDate" type="button"> نزدیکترین موعدتحویل</button>
                             <button id="btnReportNotPaid" type="button">پرداخت نشده ها</button>
                             <button id="btnReportPaid" type="button">تسویه </button>
-                            <button id="btnReport2" type="button">. . .</button>
+                            <button id="btnReportBorder" type="button">نمودارفروش</button>
                         </div>
 
-                        
                         <span id="spnReportTitleDetail"></span>
                         <table id="tblReport" class="tableBox">
                             <thead>
@@ -1628,11 +1678,16 @@
                                     <th>تاریخ تحویل</th>
                                 </tr>
                             </thead>
-
-                            <tbody id="tbodyTblReport"></tbody>
+                            <tbody id="tbodyTblReport"></tbody>                       
                         </table>
                 </div>
-                <div style="background-color: red;" id="divVisit"><input type="image"></div>
+                <div id="divBorder" class="cardReport cardAnaliz"></div>
+                
+                
+                
+                
+                <div class="visit" id="divVisit"></div>
+                
 
             </div>
         </div>
@@ -1711,8 +1766,17 @@
 
 <script>
 
-    const socket=io();    
-    socket.on("adminRoom",(data)=>{alert(data.trackingCode+'کدپیگیری\n'+data.totalPrice+'قیمت کل\n'+'\nمدت زمان ارسال'+data.zaman+'\n'+data.remain+'مدت زمان تا ارسال');});
+    const socket=io();  
+
+    const light=document.getElementById('light');
+        socket.on('connect', () => { light.classList.remove('off'); light.classList.add('light'); });
+        socket.on('disconnect', () => { light.classList.remove('light'); light.classList.add('off'); });
+        socket.on('connect_error', () => { light.classList.remove('light'); light.classList.add('off'); showMsg('خطا در اتصال به سرور',false); });
+
+    socket.on("adminRoom",(data)=>{alert(data.trackingCode+'کدپیگیری\n'+
+                                         data.totalPrice+'قیمت کل\n'+'\nمدت زمان ارسال'+
+                                         data.zaman+'\n'+
+                                         data.remain+'مدت زمان تا ارسال');});
 
 </script>
 

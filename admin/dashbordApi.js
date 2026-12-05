@@ -239,7 +239,7 @@ async function getReportOrders(typeReport) {
             const response=await fetch('/order/report/?'+para.toString(),{method:'GET',credentials:'same-origin'});
             res=await response.json();
         return res.result;
-     }catch(e){return {success:false}};
+     }catch(e){return {success:false,way:'bad'}};
 }
 
 
@@ -248,12 +248,12 @@ async function getReportOrders(typeReport) {
 
 async function getDataOfVisit() {
 
-    const response=await fetch('/visit',{
+    const response=await fetch('/visit/stats',{
         method:'GET',
         headers:{'Content-Type':'application/json'}        
     });
 
-    const result=(await response).json();
+    const result=await response.json();
 
     return result;
     
