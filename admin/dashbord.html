@@ -1773,10 +1773,7 @@
         socket.on('disconnect', () => { light.classList.remove('light'); light.classList.add('off'); });
         socket.on('connect_error', () => { light.classList.remove('light'); light.classList.add('off'); showMsg('خطا در اتصال به سرور',false); });
 
-    socket.on("adminRoom",(data)=>{alert(data.trackingCode+'کدپیگیری\n'+
-                                         data.totalPrice+'قیمت کل\n'+'\nمدت زمان ارسال'+
-                                         data.zaman+'\n'+
-                                         data.remain+'مدت زمان تا ارسال');});
+    socket.on("adminRoom",(data)=>{showInbox([data])});console.log("adminRoom",data,'\n','[data]',[data]);
 
 </script>
 

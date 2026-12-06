@@ -205,17 +205,11 @@ let arrTrCode=new Array;
 
 
 async function showInbox(ordersNotSeen){ 
-    
-
 
 if(await ordersNotSeen){
 let i=0;
 divInboxDetail.innerHTML='';
     divInbox.style.display='flex';
-
-
-
-
 
     ordersNotSeen.forEach((row)=>{
 
@@ -1691,6 +1685,14 @@ console.log('border:',resultOfFetch);
 const total=rows.map(r=>Number(r.total));
 const maxTotal=Math.max(...total);
 
+    const persianMonthNo = s => Number(
+        new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', { month: 'numeric' })
+            .format(new Date(s + '-15T12:00:00'))
+    );
+
+    rows.sort((a, b) => persianMonthNo(a.month) - persianMonthNo(b.month));
+
+
     divBorder.innerHTML = '';
     divBorder.style.cssText+='position:relative;border-bottom:2px solid black;border-left:2px solid black;color:black;   width:370px;height:200px;';
 
@@ -1709,11 +1711,11 @@ const maxTotal=Math.max(...total);
             lbl.textContent=`${Intl.DateTimeFormat('fa-IR',{month:"long"}).format(new Date(row.month.slice(0, 10)))}`;
 
 
-            area.appendChild(bar); area.appendChild(lbl); area.appendChild(crown); divBorder.appendChild(area);
+            area.appendChild(bar); area.appendChild(lbl); area.appendChild(crown);
     });
 
 
-   
+    divBorder.appendChild(area);
     
     console.log(bar.getBoundingClientRect(),'\n',divBorder.getBoundingClientRect());
 
@@ -1772,7 +1774,7 @@ async function visit(){
                           <br> صفحه ثبت: ${dataOfVisit.form} <br> کاربران آن لاین: ${dataOfVisit.online} <br> <span style="color:red">تعداد حملات:${dataOfVisit.bot}</span>`;
 }
 
-visit();
+await visit();
 
 
 
@@ -1813,11 +1815,11 @@ async function pushSubscribe() {
 }
 
 const btnPush = document.getElementById('btnPush');
-btnPush.style.disabled = false;
+
 
 if (btnPush) {
     if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-        btnPush.style.disabled = true;
+       
     } else {
         if (Notification.permission === 'granted') {
             pushSubscribe()
@@ -1836,7 +1838,7 @@ if (btnPush) {
                 btnPush.textContent = ok ? 'اعلان فعال است ✅' : 'خطا در فعال‌سازی، دوباره بزن';
             } catch (e) {
                 console.log('KHATAYE PUSH :', e);
-                btnPush.textContent = 'خطا در فعال‌سازی، دوباره بزن';
+                btnPush.textContent = 'خطا در فعال‌سازی، دوباره بزن'+e.message+' name='+e.name;
             }
         });
     }
